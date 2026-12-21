@@ -6,23 +6,19 @@
 
 <meta charset="UTF-8">
 
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 
 <title>Chess Bot</title>
 
 <style>
 
-* {
-
-  box-sizing: border-box;
-
-}
+* { box-sizing: border-box; }
 
 body {
 
   margin: 0;
 
-  padding: 20px;
+  padding: 18px;
 
   background: #17191f;
 
@@ -34,11 +30,9 @@ body {
 
 }
 
-h1 {
+h1 { margin: 20px 0 8px; }
 
-  margin-top: 25px;
-
-}
+.subtitle { color: #b8c0ce; margin-bottom: 25px; }
 
 #board {
 
@@ -46,17 +40,25 @@ h1 {
 
   grid-template-columns: repeat(8, 1fr);
 
-  width: min(92vw, 480px);
+  width: 100%;
+
+  max-width: 600px;
 
   aspect-ratio: 1;
 
-  margin: 30px auto;
+  margin: auto;
 
-  border: 4px solid #444;
+  border: 5px solid #444;
 
 }
 
 .square {
+
+  border: 0;
+
+  border-radius: 0;
+
+  padding: 0;
 
   display: flex;
 
@@ -64,29 +66,91 @@ h1 {
 
   justify-content: center;
 
-  font-size: clamp(25px, 8vw, 48px);
+  font-size: clamp(25px, 8vw, 52px);
+
+  cursor: pointer;
+
+  position: relative;
 
 }
 
-.light {
+.light { background: #e7e0cc; }
 
-  background: #e8dfc9;
+.dark { background: #819477; }
+
+.selected { background: #e9d45a !important; }
+
+.possible::after {
+
+  content: "";
+
+  position: absolute;
+
+  width: 24%;
+
+  height: 24%;
+
+  border-radius: 50%;
+
+  background: #3338;
 
 }
 
-.dark {
+.white-piece { color: white; text-shadow: 0 1px 3px #555; }
 
-  background: #77916b;
+.black-piece { color: #151515; text-shadow: 0 1px 3px #888; }
+
+#status { margin: 22px 0; color: #c6cedc; }
+
+.controls {
+
+  display: flex;
+
+  gap: 10px;
+
+  justify-content: center;
+
+  flex-wrap: wrap;
+
+  margin: 15px 0;
 
 }
 
-#status {
+button.control {
 
-  color: #b9c5d5;
+  background: #303642;
 
-  margin-top: 20px;
+  color: white;
+
+  border: 0;
+
+  border-radius: 10px;
+
+  padding: 12px 16px;
+
+  font-size: 15px;
 
 }
+
+#moves, #fen {
+
+  max-width: 600px;
+
+  margin: 18px auto;
+
+  padding: 14px;
+
+  background: #242832;
+
+  border-radius: 10px;
+
+  text-align: left;
+
+  overflow-wrap: anywhere;
+
+}
+
+#fen { font-size: 12px; color: #b8c0ce; }
 
 </style>
 
@@ -96,53 +160,239 @@ h1 {
 
 <h1>♟ Chess Bot</h1>
 
-<p>Наша шахматная система</p>
+<p class="subtitle">Наша шахматная система</p>
 
 <div id="board"></div>
 
-<p id="status">Начальная позиция</p>
+<div id="status">Ход белых</div>
 
-<script>
+<div class="controls">
 
-const pieces = [
+  <button class="control" id="undo">Отменить ход</button>
 
-  ["♜","♞","♝","♛","♚","♝","♞","♜"],
+  <button class="control" id="reset">Новая партия</button>
 
-  ["♟","♟","♟","♟","♟","♟","♟","♟"],
+  <button class="control" id="copy">Скопировать FEN</button>
 
-  ["","","","","","","",""],
+</div>
 
-  ["","","","","","","",""],
+<div id="moves">Ходы: пока нет</div>
 
-  ["","","","","","","",""],
+<div id="fen"></div>
 
-  ["","","","","","","",""],
+<script type="module">
 
-  ["♙","♙","♙","♙","♙","♙","♙","♙"],
+import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
 
-  ["♖","♘","♗","♕","♔","♗","♘","♖"]
+const game = new Chess();
 
-];
+const boardElement = document.getElementById("board");
 
-const board = document.getElementById("board");
+const statusElement = document.getElementById("status");
 
-for (let row = 0; row < 8; row++) {
+const movesElement = document.getElementById("moves");
 
-  for (let col = 0; col < 8; col++) {
+const fenElement = document.getElementById("fen");
 
-    const square = document.createElement("div");
+let selected = null;
 
-    square.className =
+let legalMoves = [];
 
-      "square " + ((row + col) % 2 === 0 ? "light" : "dark");
+const symbols = {
 
-    square.textContent = pieces[row][col];
+  wp: "♙", wn: "♘", wb: "♗", wr: "♖", wq: "♕", wk: "♔",
 
-    board.appendChild(square);
+  bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚"
+
+};
+
+function render() {
+
+  boardElement.innerHTML = "";
+
+  const position = game.board();
+
+  for (let row = 0; row < 8; row++) {
+
+    for (let col = 0; col < 8; col++) {
+
+      const squareName = "abcdefgh"[col] + (8 - row);
+
+      const piece = position[row][col];
+
+      const square = document.createElement("button");
+
+      square.className = "square " +
+
+        ((row + col) % 2 === 0 ? "light" : "dark");
+
+      if (selected === squareName) {
+
+        square.classList.add("selected");
+
+      }
+
+      if (legalMoves.includes(squareName)) {
+
+        square.classList.add("possible");
+
+      }
+
+      if (piece) {
+
+        square.textContent = symbols[piece.color + piece.type];
+
+        square.classList.add(
+
+          piece.color === "w" ? "white-piece" : "black-piece"
+
+        );
+
+      }
+
+      square.addEventListener("click", () => handleSquare(squareName));
+
+      boardElement.appendChild(square);
+
+    }
 
   }
 
+  updateInfo();
+
 }
+
+function handleSquare(square) {
+
+  const piece = game.get(square);
+
+  if (selected && legalMoves.includes(square)) {
+
+    try {
+
+      game.move({
+
+        from: selected,
+
+        to: square,
+
+        promotion: "q"
+
+      });
+
+    } catch (error) {
+
+      console.log(error);
+
+    }
+
+    selected = null;
+
+    legalMoves = [];
+
+    render();
+
+    return;
+
+  }
+
+  if (piece && piece.color === game.turn()) {
+
+    selected = square;
+
+    legalMoves = game.moves({
+
+      square: square,
+
+      verbose: true
+
+    }).map(move => move.to);
+
+  } else {
+
+    selected = null;
+
+    legalMoves = [];
+
+  }
+
+  render();
+
+}
+
+function updateInfo() {
+
+  if (game.isCheckmate()) {
+
+    statusElement.textContent = "Мат! Партия окончена.";
+
+  } else if (game.isDraw()) {
+
+    statusElement.textContent = "Ничья. Партия окончена.";
+
+  } else {
+
+    const side = game.turn() === "w" ? "белых" : "чёрных";
+
+    statusElement.textContent =
+
+      "Ход " + side + (game.isCheck() ? " • Шах!" : "");
+
+  }
+
+  const history = game.history();
+
+  movesElement.textContent = history.length
+
+    ? "Ходы: " + history.join(" ")
+
+    : "Ходы: пока нет";
+
+  fenElement.textContent = "FEN: " + game.fen();
+
+}
+
+document.getElementById("undo").addEventListener("click", () => {
+
+  game.undo();
+
+  selected = null;
+
+  legalMoves = [];
+
+  render();
+
+});
+
+document.getElementById("reset").addEventListener("click", () => {
+
+  game.reset();
+
+  selected = null;
+
+  legalMoves = [];
+
+  render();
+
+});
+
+document.getElementById("copy").addEventListener("click", async () => {
+
+  try {
+
+    await navigator.clipboard.writeText(game.fen());
+
+    statusElement.textContent = "FEN скопирован!";
+
+  } catch (error) {
+
+    statusElement.textContent = "Не удалось скопировать FEN.";
+
+  }
+
+});
+
+render();
 
 </script>
 
