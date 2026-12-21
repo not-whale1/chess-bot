@@ -186,6 +186,65 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
 
 const game = new Chess();
 
+
+const engine = new Worker("./stockfish-worker.js");
+
+let engineReady = false;
+let engineBusy = false;
+
+engine.onmessage = function(event) {
+    const message = String(event.data);
+
+    if (message === "uciok") {
+        engine.postMessage("isready");
+    }
+
+    if (message === "readyok") {
+        engineReady = true;
+
+        if (game.turn() === "b") {
+            askEngine();
+        }
+    }
+
+    if (message.startsWith("bestmove ")) {
+        engineBusy = false;
+
+        const bestMove = message.split(" ")[1];
+
+        if (!bestMove || bestMove === "(none)") {
+            updateInfo();
+            return;
+        }
+
+        const move = {
+            from: bestMove.slice(0, 2),
+            to: bestMove.slice(2, 4)
+        };
+
+        if (bestMove.length > 4) {
+            move.promotion = bestMove[4];
+        }
+
+        game.move(move);
+        render();
+    }
+};
+
+engine.postMessage("uci");
+
+function askEngine() {
+    if (!engineReady || engineBusy || game.turn() !== "b") {
+        return;
+    }
+
+    engineBusy = true;
+
+    engine.postMessage("position fen " + game.fen());
+    engine.postMessage("go depth 10");
+}
+
+
 const boardElement = document.getElementById("board");
 
 const statusElement = document.getElementById("status");
