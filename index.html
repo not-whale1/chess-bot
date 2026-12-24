@@ -347,12 +347,13 @@ function handleSquare(square) {
 
     selected = null;
 
-    legalMoves = [];
+legalMoves = [];
 
-    render();
+render();
 
-    return;
+askEngine();
 
+return;
   }
 
   if (piece && piece.color === game.turn()) {
