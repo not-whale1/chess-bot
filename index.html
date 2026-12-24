@@ -322,6 +322,8 @@ function render() {
 }
 
 function handleSquare(square) {
+  
+  if (game.turn() !== "w") return;
 
   const piece = game.get(square);
 
